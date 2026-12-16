@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#4f46e5">
+  <title>Lacrosse Shot Analysis Dashboard</title>
+  <link rel="icon" href="https://www.gstatic.com/images/branding/product/2x/apps_script_48dp.png">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js"></script>
+  <style>
+    /* Custom styling */
+    .shot-map {
+      height: 500px;
+      position: relative;
+      background-color: #f1f9f7;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    @media (max-width: 768px) {
+      .shot-map {
+        height: 400px;
+      }
+    }
+    
+    @media (max-width: 640px) {
+      .shot-map {
+        height: 350px;
+      }
+    }
+    
+    .stat-card {
+      transition: all 0.3s ease;
+    }
+    
+    .stat-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+    }
+    
+    .data-table {
+      overflow-x: auto;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    
+    .loading {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255,255,255,0.8);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+    }
+    
+    .spinner {
+      border: 4px solid rgba(0,0,0,0.1);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border-left-color: #4f46e5;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    /* Dark mode toggle */
+    .dark {
+      background-color: #1f2937;
+      color: #f3f4f6;
+    }
+    
+    .dark .shot-map {
+      background-color: #111827;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    }
+    
+    .dark .bg-white {
+      background-color: #1f2937;
+    }
+    
+    .dark .bg-gray-50 {
+      background-color: #374151;
+    }
+    
+    .dark .text-gray-700 {
+      color: #d1d5db;
+    }
+    
+    .dark .border-gray-200 {
+      border-color: #374151;
+    }
+    
+    .dark .shadow {
+      box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    }
+    
+    .dark select, .dark button {
+      background-color: #374151;
+      color: #f3f4f6;
+      border-color: #4b5563;
+    }
+    
+    .dark .hover\:bg-gray-50:hover {
+      background-color: #4b5563;
+    }
+    
+    .theme-toggle {
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 50%;
+    }
+    
+    .dark .theme-toggle {
+      background-color: #374151;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 transition-colors duration-200">
+  <div class="min-h-screen">
+    <!-- Header -->
+    <header class="bg-indigo-600 shadow-lg">
+      <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+        <h1 class="text-white text-2xl font-bold">Lacrosse Shot Analytics</h1>
+        <div class="flex items-center">
+          <button id="themeToggle" class="theme-toggle p-2 rounded-full" aria-label="Toggle dark mode">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+ 
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-6">
+      <!-- Filters Section -->
+      <section class="mb-8 bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+        <h2 class="text-xl font-semibold mb-4">Shot Filters</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
+          <div>
+            <label for="gameSelect" class="block text-sm font-medium text-gray-700 mb-1">Game</label>
+            <select id="gameSelect" class="w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">All Games</option>
+              <!-- Options will be populated by JavaScript -->
+            </select>
+          </div>
+          <div>
+            <label for="teamSelect" class="block text-sm font-medium text-gray-700 mb-1">Team</label>
+            <select id="teamSelect" class="w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">Both Teams</option>
+              <!-- Options will be populated by JavaScript -->
+            </select>
+          </div>
+          <div>
+            <label for="quarterSelect" class="block text-sm font-medium text-gray-700 mb-1">Quarter</label>
+            <select id="quarterSelect" class="w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">All Quarters</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Players</label>
+            <div class="max-h-40 overflow-y-auto bg-white border border-gray-300 rounded-md p-2">
+              <div class="mb-1">
+                <label class="inline-flex items-center">
+                  <input type="checkbox" id="allPlayersCheckbox" class="form-checkbox h-4 w-4 text-indigo-600" checked>
+                  <span class="ml-2 text-sm">All Players</span>
+                </label>
+              </div>
+              <div id="playerCheckboxes" class="grid grid-cols-2 gap-1 mt-1">
+                <!-- Checkboxes will be populated by JavaScript -->
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Outcomes</label>
+            <div class="bg-white border border-gray-300 rounded-md p-2">
+              <div class="mb-1">
+                <label class="inline-flex items-center">
+                  <input type="checkbox" id="allOutcomesCheckbox" class="form-checkbox h-4 w-4 text-indigo-600" checked>
+                  <span class="ml-2 text-sm">All Outcomes</span>
+                </label>
+              </div>
+              <div class="grid grid-cols-2 gap-1 mt-1">
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="outcome" value="G" class="form-checkbox h-4 w-4 text-green-600">
+                  <span class="ml-2 text-sm">Goal</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="outcome" value="S" class="form-checkbox h-4 w-4 text-blue-600">
+                  <span class="ml-2 text-sm">Save</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="outcome" value="W" class="form-checkbox h-4 w-4 text-red-600">
+                  <span class="ml-2 text-sm">Wide</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="outcome" value="P" class="form-checkbox h-4 w-4 text-orange-600">
+                  <span class="ml-2 text-sm">Pipe</span>
+                </label>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label for="situationSelect" class="block text-sm font-medium text-gray-700 mb-1">Situation</label>
+            <select id="situationSelect" class="w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">All Situations</option>
+              <!-- Options will be populated by JavaScript -->
+            </select>
+          </div>
+        </div>
+        <div class="mt-4 flex justify-end">
+            <button id="clearFilters" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-medium py-2 px-4 rounded-md shadow-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 mr-2">
+              Reset Filters
+            </button>
+            <button id="applyFilters" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md shadow-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+              Apply Filters
+            </button>
+        </div>
+      </section>
+ 
+      <!-- Main Dashboard Area -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <!-- Shot Map Section -->
+        <div class="lg:col-span-2">
+          <div class="bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+            <div class="flex justify-between items-baseline mb-4">
+              <h2 class="text-xl font-semibold">Shot Map</h2>
+              <span id="mapShotCount" class="text-sm text-gray-500"></span>
+            </div>
+            <div class="shot-map relative" id="shotMapContainer">
+              <div class="loading">
+                <div class="spinner"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+ 
+        <!-- Stats Cards Section -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+          <div class="stat-card bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+            <h3 class="text-lg font-medium text-gray-700 mb-2">Total Shots</h3>
+            <p class="text-3xl font-bold text-indigo-600" id="totalShots">0</p>
+          </div>
+          <div class="stat-card bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+            <h3 class="text-lg font-medium text-gray-700 mb-2">Goals</h3>
+            <p class="text-3xl font-bold text-green-600" id="totalGoals">0</p>
+          </div>
+          <div class="stat-card bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+            <h3 class="text-lg font-medium text-gray-700 mb-2">Shooting %</h3>
+            <p class="text-3xl font-bold text-blue-600" id="shootingPct">0%</p>
+          </div>
+          <div class="stat-card bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+            <div class="mb-2 flex justify-between items-center">
+              <h3 class="text-lg font-medium text-gray-700">Goals by Player</h3>
+              <span class="text-sm text-gray-500" id="multiPlayerIndicator"></span>
+            </div>
+            <div id="playerGoalBreakdown" class="grid grid-cols-2 gap-2">
+              <!-- Will be populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+      <!-- Player Stats Chart -->
+      <section class="mb-8 bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+        <h2 class="text-xl font-semibold mb-4">Player Stats</h2>
+        <div class="h-64 md:h-80">
+          <canvas id="playerChart"></canvas>
+        </div>
+      </section>
+ 
+      <!-- Shot Data Table (Hidden but exportable) -->
+      <section class="bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-xl font-semibold">Shot Data</h2>
+          <div class="flex space-x-3">
+            <span id="shotCount" class="text-gray-500 self-center"></span>
+            <button id="exportData" class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md shadow-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+              Export Data
+            </button>
+          </div>
+        </div>
+        <!-- Table is hidden but data is still accessible for export -->
+        <div class="hidden">
+          <table id="shotTable" class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Game</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quarter</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Player</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">X</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Y</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Outcome</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hand/Angle</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Situation</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200" id="shotTableBody">
+              <!-- Table will be populated by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+ 
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-8">
+      <div class="container mx-auto px-4">
+        <p class="text-center">&copy; 2025 Lacrosse Shot Analytics Dashboard</p>
+      </div>
+    </footer>
+  </div>
+ 
+  <!-- JavaScript -->
+  <script>
+    // Global variables
+    let eventData = [];
+    let shotData = [];
+    let playerChart = null;
+    const isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    // Initialize with dark mode if user prefers it
+    if (isDarkMode) {
+      document.body.classList.add('dark');
+    }
+    
+    // Theme toggle functionality
+    document.getElementById('themeToggle').addEventListener('click', function() {
+      document.body.classList.toggle('dark');
+      
+      // Toggle icon
+      const svg = this.querySelector('svg');
+      if (document.body.classList.contains('dark')) {
+        svg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />';
+      } else {
+        svg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />';
+      }
+      
+      // Redraw chart to update colors
+      if (playerChart) {
+        updatePlayerChart(getFilteredData({ includeOutcome: false }));
+      }
+      
+      // Redraw shot map
+      renderShotMap(getFilteredData());
+    });
+    
+    // Connect to Google Apps Script and initialize
+    google.script.run
+      .withSuccessHandler(initializeDashboard)
+      .withFailureHandler(handleError)
+      .getEventData();
+    
+    function initializeDashboard(data) {
+      // Hide loading spinner
+      document.querySelector('.loading').style.display = 'none';
+      
+      if (data && data.error) {
+        handleError(new Error(data.error));
+        return;
+      }
+      
+      // Store data globally. eventData holds every event type; the shot map
+      // and stats use only the shots, with the result under `outcome`.
+      eventData = data;
+      shotData = data
+        .filter(e => e.type === 'Shot')
+        .map(e => Object.assign({}, e, { outcome: e.result }));
+      data = shotData;
+      
+      // Populate filter dropdowns
+      populateFilters(data);
+      
+      // Set up event listeners
+      document.getElementById('applyFilters').addEventListener('click', updateDashboard);
+      document.getElementById('clearFilters').addEventListener('click', resetFilters);
+      document.getElementById('exportData').addEventListener('click', exportFilteredData);
+      
+      // Initial update
+      updateDashboard();
+    }
+    
+    function handleError(error) {
+      console.error('Error:', error);
+      document.querySelector('.loading').style.display = 'none';
+      alert('An error occurred while loading data: ' + error.message);
+    }
+    
+    function populateFilters(data) {
+      // Get unique values
+      const games = [...new Set(data.map(shot => shot.game))].sort();
+      const players = [...new Set(data.map(shot => shot.player))].sort((a, b) => a - b);
+      const situations = [...new Set(data.filter(shot => shot.situation).map(shot => shot.situation))].sort();
+      const teams = [...new Set(data.filter(shot => shot.team).map(shot => shot.team))].sort();
+      
+      // Populate team dropdown, showing our team's shots by default
+      const teamSelect = document.getElementById('teamSelect');
+      teams.forEach(team => {
+        const option = document.createElement('option');
+        option.value = team;
+        option.textContent = team;
+        teamSelect.appendChild(option);
+      });
+      teamSelect.value = teams.includes('Us') ? 'Us' : '';
+      
+      // Populate game dropdown
+      const gameSelect = document.getElementById('gameSelect');
+      games.forEach(game => {
+        const option = document.createElement('option');
+        option.value = game;
+        option.textContent = game;
+        gameSelect.appendChild(option);
+      });
+      
+      // Populate player checkboxes
+      const playerCheckboxes = document.getElementById('playerCheckboxes');
+      players.forEach(player => {
+        const label = document.createElement('label');
+        label.className = 'inline-flex items-center';
+        
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'player';
+        checkbox.value = player;
+        checkbox.className = 'form-checkbox h-4 w-4 text-indigo-600';
+        checkbox.disabled = true; // Initially disabled because "All Players" is checked
+        
+        const span = document.createElement('span');
+        span.className = 'ml-2 text-sm';
+        span.textContent = player;
+        
+        label.appendChild(checkbox);
+        label.appendChild(span);
+        playerCheckboxes.appendChild(label);
+      });
+      
+      // Populate situation dropdown
+      const situationSelect = document.getElementById('situationSelect');
+      situations.forEach(situation => {
+        const option = document.createElement('option');
+        option.value = situation;
+        option.textContent = situation;
+        situationSelect.appendChild(option);
+      });
+      
+      // Add event listeners for checkboxes
+      setupCheckboxListeners();
+    }
+    
+    // Function to handle 'All' checkboxes
+    function setupCheckboxListeners() {
+      // All Players checkbox
+      const allPlayersCheckbox = document.getElementById('allPlayersCheckbox');
+      const playerCheckboxes = document.querySelectorAll('input[name="player"]');
+      
+      allPlayersCheckbox.addEventListener('change', function() {
+        playerCheckboxes.forEach(checkbox => {
+          checkbox.checked = false;
+          checkbox.disabled = this.checked;
+        });
+      });
+      
+      playerCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+          const anyPlayerChecked = Array.from(playerCheckboxes).some(cb => cb.checked);
+          allPlayersCheckbox.checked = !anyPlayerChecked;
+        });
+      });
+      
+      // All Outcomes checkbox
+      const allOutcomesCheckbox = document.getElementById('allOutcomesCheckbox');
+      const outcomeCheckboxes = document.querySelectorAll('input[name="outcome"]');
+      
+      allOutcomesCheckbox.addEventListener('change', function() {
+        outcomeCheckboxes.forEach(checkbox => {
+          checkbox.checked = false;
+          checkbox.disabled = this.checked;
+        });
+      });
+      
+      outcomeCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+          const anyOutcomeChecked = Array.from(outcomeCheckboxes).some(cb => cb.checked);
+          allOutcomesCheckbox.checked = !anyOutcomeChecked;
+        });
+      });
+    }
+    
+    // Outcome checkboxes only decide which dots are drawn on the shot map.
+    // Stats (Total Shots, Goals, Shooting %, player breakdown, chart) pass
+    // { includeOutcome: false } so they always count every shot taken.
+    function getFilteredData({ includeOutcome = true } = {}) {
+      const gameFilter = document.getElementById('gameSelect').value;
+      const teamFilter = document.getElementById('teamSelect').value;
+      const quarterFilter = document.getElementById('quarterSelect').value;
+      const situationFilter = document.getElementById('situationSelect').value;
+      
+      // Get checked player values
+      const allPlayersChecked = document.getElementById('allPlayersCheckbox').checked;
+      const selectedPlayers = [];
+      if (!allPlayersChecked) {
+        document.querySelectorAll('input[name="player"]:checked').forEach(checkbox => {
+          selectedPlayers.push(checkbox.value);
+        });
+      }
+      
+      // Get checked outcome values
+      const allOutcomesChecked = document.getElementById('allOutcomesCheckbox').checked;
+      const selectedOutcomes = [];
+      if (!allOutcomesChecked) {
+        document.querySelectorAll('input[name="outcome"]:checked').forEach(checkbox => {
+          selectedOutcomes.push(checkbox.value);
+        });
+      }
+      
+      return shotData.filter(shot => {
+        // Game filter
+        if (gameFilter && shot.game !== gameFilter) return false;
+        
+        // Team filter
+        if (teamFilter && shot.team !== teamFilter) return false;
+        
+        // Quarter filter
+        if (quarterFilter && shot.quarter != quarterFilter) return false;
+        
+        // Player filter (checkboxes)
+        if (!allPlayersChecked && selectedPlayers.length > 0) {
+          if (!selectedPlayers.includes(shot.player.toString())) return false;
+        }
+        
+        // Outcome filter (checkboxes)
+        if (includeOutcome && !allOutcomesChecked && selectedOutcomes.length > 0) {
+          if (!selectedOutcomes.includes(shot.outcome)) return false;
+        }
+        
+        // Situation filter
+        if (situationFilter && shot.situation !== situationFilter) return false;
+        
+        return true;
+      });
+    }
+    
+    function resetFilters() {
+      try {
+        // Reset all filter dropdowns
+        document.getElementById('gameSelect').selectedIndex = 0;
+        const teamSelect = document.getElementById('teamSelect');
+        teamSelect.value = [...teamSelect.options].some(o => o.value === 'Us') ? 'Us' : '';
+        document.getElementById('quarterSelect').selectedIndex = 0;
+        document.getElementById('situationSelect').selectedIndex = 0;
+        
+        // Reset player checkboxes
+        document.getElementById('allPlayersCheckbox').checked = true;
+        const playerCheckboxes = document.querySelectorAll('input[name="player"]');
+        playerCheckboxes.forEach(checkbox => {
+          checkbox.checked = false;
+          checkbox.disabled = true;
+        });
+        
+        // Reset outcome checkboxes
+        document.getElementById('allOutcomesCheckbox').checked = true;
+        const outcomeCheckboxes = document.querySelectorAll('input[name="outcome"]');
+        outcomeCheckboxes.forEach(checkbox => {
+          checkbox.checked = false;
+          checkbox.disabled = true;
+        });
+        
+        // Update the dashboard with all data
+        updateDashboard();
+      } catch (error) {
+        console.error('Error in resetFilters:', error);
+      }
+    }
+    
+    function updateDashboard() {
+      const filteredData = getFilteredData();
+      const statsData = getFilteredData({ includeOutcome: false });
+      
+      // Show loading spinner
+      document.querySelector('.loading').style.display = 'flex';
+      
+      // Small delay to allow UI to update
+      setTimeout(() => {
+        renderShotMap(filteredData);
+        updateMapShotCount(filteredData.length, statsData.length);
+        updateStats(statsData);
+        updatePlayerChart(statsData);
+        updateTable(filteredData);
+        
+        // Hide loading spinner
+        document.querySelector('.loading').style.display = 'none';
+      }, 100);
+    }
+    
+    function renderShotMap(data) {
+      // Clear previous map
+      const container = document.getElementById('shotMapContainer');
+      // Keep loading spinner
+      const loadingDiv = container.querySelector('.loading');
+      container.innerHTML = '';
+      container.appendChild(loadingDiv);
+      
+      // Canvas dimensions
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      
+      // Create canvas for drawing
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      container.appendChild(canvas);
+      
+      const ctx = canvas.getContext('2d');
+      
+      // Check if dark mode is active
+      const isDark = document.body.classList.contains('dark');
+      
+      // Draw field background
+      ctx.fillStyle = isDark ? '#111827' : '#e6ffe6';
+      ctx.fillRect(0, 0, width, height);
+      
+      // Margin for drawing area
+      const margin = 50;
+      const drawingWidth = width - (margin * 2);
+      const drawingHeight = height - (margin * 2);
+      
+      // X-axis range: -15 to 15 (30 units total)
+      // Y-axis range: 0 to 20 (20 units total)
+      const xMin = -15;
+      const xMax = 15;
+      const yMin = 0;
+      const yMax = 20;
+      
+      // Coordinate mapping functions
+      const mapX = x => margin + ((x - xMin) / (xMax - xMin)) * drawingWidth;
+      const mapY = y => height - margin - ((y - yMin) / (yMax - yMin)) * drawingHeight;
+      
+      // Draw the highlighted polygon area
+      ctx.beginPath();
+      ctx.moveTo(mapX(-3), mapY(0)); // Start at bottom left
+      ctx.lineTo(mapX(-5), mapY(10)); // Left side
+      ctx.lineTo(mapX(0), mapY(12)); // Top point
+      ctx.lineTo(mapX(5), mapY(10)); // Right side
+      ctx.lineTo(mapX(3), mapY(0)); // Bottom right
+      ctx.closePath();
+      ctx.fillStyle = isDark ? 'rgba(255, 255, 150, 0.2)' : 'rgba(255, 255, 150, 0.4)';
+      ctx.fill();
+      
+      // Draw polygon border
+      ctx.strokeStyle = isDark ? 'rgba(180, 180, 0, 0.4)' : 'rgba(150, 150, 0, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      
+      // Draw grid with lighter colors in dark mode
+      const gridColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+      
+      // Draw fine grid lines
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 0.5;
+      
+      // Vertical grid lines (every 1 unit on x-axis)
+      for (let x = xMin; x <= xMax; x++) {
+        if (x === 0) continue; // Skip the axis line
+        ctx.beginPath();
+        ctx.moveTo(mapX(x), mapY(yMin));
+        ctx.lineTo(mapX(x), mapY(yMax));
+        ctx.stroke();
+      }
+      
+      // Horizontal grid lines (every 1 unit on y-axis)
+      for (let y = yMin; y <= yMax; y++) {
+        if (y === 0) continue; // Skip the axis line
+        ctx.beginPath();
+        ctx.moveTo(mapX(xMin), mapY(y));
+        ctx.lineTo(mapX(xMax), mapY(y));
+        ctx.stroke();
+      }
+      
+      // Draw axis lines and ticks
+      // X-axis
+      ctx.beginPath();
+      ctx.moveTo(mapX(xMin), mapY(0));
+      ctx.lineTo(mapX(xMax), mapY(0));
+      ctx.strokeStyle = isDark ? '#d1d5db' : '#333';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      
+      // Y-axis
+      ctx.beginPath();
+      ctx.moveTo(mapX(0), mapY(yMin));
+      ctx.lineTo(mapX(0), mapY(yMax));
+      ctx.stroke();
+      
+      // Horizontal line at y=10
+      ctx.beginPath();
+      ctx.moveTo(mapX(xMin), mapY(10));
+      ctx.lineTo(mapX(xMax), mapY(10));
+      ctx.strokeStyle = isDark ? '#9ca3af' : '#555';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      
+      // X-axis ticks
+      for (let x = xMin; x <= xMax; x++) {
+        const tickHeight = x % 5 === 0 ? 8 : 4; // Larger ticks at multiples of 5
+        ctx.beginPath();
+        ctx.moveTo(mapX(x), mapY(0) - tickHeight/2);
+        ctx.lineTo(mapX(x), mapY(0) + tickHeight/2);
+        ctx.strokeStyle = isDark ? '#d1d5db' : '#333';
+        ctx.lineWidth = x % 5 === 0 ? 2 : 1;
+        ctx.stroke();
+        
+        // Add labels for major ticks
+        if (x % 5 === 0) {
+          ctx.fillStyle = isDark ? '#d1d5db' : '#333';
+          ctx.font = '10px Arial';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(x.toString(), mapX(x), mapY(0) + 10);
+        }
+      }
+      
+      // Y-axis ticks
+      for (let y = yMin; y <= yMax; y++) {
+        const tickWidth = y % 5 === 0 ? 8 : 4; // Larger ticks at multiples of 5
+        ctx.beginPath();
+        ctx.moveTo(mapX(0) - tickWidth/2, mapY(y));
+        ctx.lineTo(mapX(0) + tickWidth/2, mapY(y));
+        ctx.strokeStyle = isDark ? '#d1d5db' : '#333';
+        ctx.lineWidth = y % 5 === 0 ? 2 : 1;
+        ctx.stroke();
+        
+        // Add labels for major ticks
+        if (y % 5 === 0) {
+          ctx.fillStyle = isDark ? '#d1d5db' : '#333';
+          ctx.font = '10px Arial';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(y.toString(), mapX(0) - 12, mapY(y));
+        }
+      }
+      
+      // Draw goal at origin
+      ctx.fillStyle = isDark ? '#d1d5db' : '#000';
+      const goalWidth = 30;
+      ctx.fillRect(mapX(-goalWidth/60), mapY(0), goalWidth/30, 5);
+      
+      // Add title and coordinate info
+      ctx.fillStyle = isDark ? '#d1d5db' : '#000';
+      ctx.font = 'bold 14px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('Shot Chart (X: -15 to 15, Y: 0 to 20)', width/2, 20);
+      
+      // Draw shots
+      data.forEach(shot => {
+        const x = mapX(shot.x);
+        const y = mapY(shot.y);
+        
+        // Shot circle
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        
+        // Color based on outcome
+        let fillColor;
+        switch(shot.outcome) {
+          case 'G': fillColor = isDark ? 'rgba(34, 197, 94, 0.8)' : 'rgba(0, 128, 0, 0.7)'; break; // Green for goals
+          case 'S': fillColor = isDark ? 'rgba(59, 130, 246, 0.8)' : 'rgba(0, 0, 255, 0.7)'; break; // Blue for saves
+          case 'W': fillColor = isDark ? 'rgba(239, 68, 68, 0.8)' : 'rgba(255, 0, 0, 0.7)'; break; // Red for wide
+          case 'P': fillColor = isDark ? 'rgba(249, 115, 22, 0.8)' : 'rgba(255, 165, 0, 0.7)'; break; // Orange for pipe
+          default: fillColor = isDark ? 'rgba(156, 163, 175, 0.8)' : 'rgba(100, 100, 100, 0.7)'; // Gray for other
+        }
+        
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.strokeStyle = isDark ? '#f3f4f6' : '#333';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        
+        // Draw player number
+        ctx.fillStyle = 'white';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(shot.player, x, y);
+      });
+      
+      // Draw legend
+      const legend = [
+        { label: 'Goal', color: isDark ? 'rgba(34, 197, 94, 0.8)' : 'rgba(0, 128, 0, 0.7)' },
+        { label: 'Save', color: isDark ? 'rgba(59, 130, 246, 0.8)' : 'rgba(0, 0, 255, 0.7)' },
+        { label: 'Wide', color: isDark ? 'rgba(239, 68, 68, 0.8)' : 'rgba(255, 0, 0, 0.7)' },
+        { label: 'Pipe', color: isDark ? 'rgba(249, 115, 22, 0.8)' : 'rgba(255, 165, 0, 0.7)' },
+        { label: 'Prime Scoring Area', color: isDark ? 'rgba(255, 255, 150, 0.2)' : 'rgba(255, 255, 150, 0.4)' }
+      ];
+      
+      const legendX = width - 150;
+      
+      ctx.fillStyle = isDark ? 'rgba(31, 41, 55, 0.8)' : 'rgba(255, 255, 255, 0.8)';
+      ctx.fillRect(legendX - 10, 10, 140, legend.length * 20 + 10);
+      ctx.strokeStyle = isDark ? '#6b7280' : '#333';
+      ctx.strokeRect(legendX - 10, 10, 140, legend.length * 20 + 10);
+      
+      ctx.font = '12px Arial';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      
+      legend.forEach((item, index) => {
+        const y = 25 + index * 20;
+        
+        if (item.label === 'Prime Scoring Area') {
+          // Draw polygon for scoring area
+          ctx.fillStyle = item.color;
+          ctx.fillRect(legendX, y - 8, 16, 16);
+          ctx.strokeStyle = isDark ? 'rgba(180, 180, 0, 0.4)' : 'rgba(150, 150, 0, 0.6)';
+          ctx.strokeRect(legendX, y - 8, 16, 16);
+        } else {
+          // Draw color circle for other items
+          ctx.beginPath();
+          ctx.arc(legendX + 8, y, 8, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+          ctx.strokeStyle = isDark ? '#f3f4f6' : '#333';
+          ctx.stroke();
+        }
+        
+        // Draw label
+        ctx.fillStyle = isDark ? '#f3f4f6' : 'black';
+        ctx.fillText(item.label, legendX + 20, y);
+      });
+    }
+    
+    function updateMapShotCount(shown, total) {
+      const el = document.getElementById('mapShotCount');
+      el.textContent = shown === total ? '' : `Showing ${shown} of ${total} shots`;
+    }
+    
+    function updateStats(data) {
+      // Calculate stats
+      const totalShots = data.length;
+      const goals = data.filter(shot => shot.outcome === 'G').length;
+      const saves = data.filter(shot => shot.outcome === 'S').length;
+      const shotsOnGoal = goals + saves;
+      
+      // Update DOM with animations
+      animateCounter('totalShots', totalShots);
+      animateCounter('totalGoals', goals);
+      
+      const shootingPct = totalShots > 0 ? (goals / totalShots * 100).toFixed(1) + '%' : '0%';
+      
+      document.getElementById('shootingPct').textContent = shootingPct;
+      
+      // Update player goal breakdown
+      updatePlayerGoalBreakdown(data);
+    }
+    
+    function animateCounter(elementId, targetValue) {
+      const element = document.getElementById(elementId);
+      const startValue = parseInt(element.textContent) || 0;
+      const duration = 1000; // ms
+      const step = 30; // ms
+      const increment = (targetValue - startValue) / (duration / step);
+      
+      let currentValue = startValue;
+      const timer = setInterval(() => {
+        currentValue += increment;
+        if ((increment > 0 && currentValue >= targetValue) || 
+            (increment < 0 && currentValue <= targetValue)) {
+          clearInterval(timer);
+          element.textContent = targetValue;
+        } else {
+          element.textContent = Math.round(currentValue);
+        }
+      }, step);
+    }
+    
+    function updatePlayerGoalBreakdown(data) {
+      const breakdownContainer = document.getElementById('playerGoalBreakdown');
+      breakdownContainer.innerHTML = '';
+      
+      // Check if all players checkbox is checked
+      const allPlayersChecked = document.getElementById('allPlayersCheckbox').checked;
+      
+      // Get selected players from checkboxes
+      const selectedPlayers = [];
+      if (!allPlayersChecked) {
+        document.querySelectorAll('input[name="player"]:checked').forEach(checkbox => {
+          selectedPlayers.push(checkbox.value);
+        });
+      }
+      
+      // If no data available, display a message
+      if (data.length === 0) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'col-span-2 text-center py-4 text-gray-500';
+        messageDiv.textContent = 'No player data available';
+        breakdownContainer.appendChild(messageDiv);
+        
+        // Also update the indicator
+        document.getElementById('multiPlayerIndicator').textContent = '';
+        return;
+      }
+      
+      // If no specific players are selected, show top performers
+      let playersToShow = selectedPlayers;
+      if (allPlayersChecked || selectedPlayers.length === 0) {
+        // Get all unique players from filtered data
+        const allPlayers = [...new Set(data.map(shot => String(shot.player)))];
+        // Sort by most goals
+        const playerStats = allPlayers.map(player => {
+          const playerShots = data.filter(shot => String(shot.player) === player);
+          const goals = playerShots.filter(shot => shot.outcome === 'G').length;
+          return { player, goals, total: playerShots.length };
+        });
+        
+        playerStats.sort((a, b) => b.goals - a.goals);
+        playersToShow = playerStats.slice(0, 6).map(p => p.player);
+      }
+      
+      // Show indicator if multiple players selected
+      const multiPlayerIndicator = document.getElementById('multiPlayerIndicator');
+      if (!allPlayersChecked && selectedPlayers.length > 1) {
+        multiPlayerIndicator.textContent = `${selectedPlayers.length} players selected`;
+      } else {
+        multiPlayerIndicator.textContent = '';
+      }
+      
+      // If no players to show after filtering, display a message
+      if (playersToShow.length === 0) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'col-span-2 text-center py-4 text-gray-500';
+        messageDiv.textContent = 'No player data matches current filters';
+        breakdownContainer.appendChild(messageDiv);
+        return;
+      }
+      
+      // Create player goal breakdown
+      playersToShow.forEach(player => {
+        const playerShots = data.filter(shot => String(shot.player) === player);
+        if (playerShots.length === 0) return;
+        
+        const goals = playerShots.filter(shot => shot.outcome === 'G').length;
+        const total = playerShots.length;
+        const pct = total > 0 ? (goals / total * 100).toFixed(1) : 0;
+        
+        const playerDiv = document.createElement('div');
+        playerDiv.className = 'flex flex-col p-2 bg-gray-50 rounded border';
+        
+        playerDiv.innerHTML = `
+          <div class="font-bold text-lg">#${player}</div>
+          <div class="text-sm text-gray-500">${goals}/${total} (${pct}%)</div>
+          <div class="w-full bg-gray-200 rounded-full h-2.5 mt-1">
+            <div class="bg-green-600 h-2.5 rounded-full" style="width: ${pct}%"></div>
+          </div>
+        `;
+        
+        breakdownContainer.appendChild(playerDiv);
+      });
+    }
+    
+    function updatePlayerChart(data) {
+      // Group by player
+      const playerGroups = {};
+      data.forEach(shot => {
+        // Ensure player is treated as a string for consistency
+        const playerKey = String(shot.player);
+        
+        if (!playerGroups[playerKey]) {
+          playerGroups[playerKey] = { total: 0, goals: 0, saves: 0, wide: 0, pipe: 0 };
+        }
+        playerGroups[playerKey].total++;
+        
+        switch(shot.outcome) {
+          case 'G': playerGroups[playerKey].goals++; break;
+          case 'S': playerGroups[playerKey].saves++; break;
+          case 'W': playerGroups[playerKey].wide++; break;
+          case 'P': playerGroups[playerKey].pipe++; break;
+        }
+      });
+      
+      // If no data available, display a message
+      if (Object.keys(playerGroups).length === 0) {
+        const ctx = document.getElementById('playerChart').getContext('2d');
+        if (playerChart) {
+          playerChart.destroy();
+        }
+        
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.font = '16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = document.body.classList.contains('dark') ? '#f3f4f6' : '#333';
+        ctx.fillText('No player data available for current filter selection', ctx.canvas.width / 2, ctx.canvas.height / 2);
+        return;
+      }
+      
+      const players = Object.keys(playerGroups).sort((a, b) => {
+        // Try to sort numerically if possible
+        const numA = parseInt(a);
+        const numB = parseInt(b);
+        if (!isNaN(numA) && !isNaN(numB)) {
+          return numA - numB;
+        }
+        // Fall back to string comparison
+        return a.localeCompare(b);
+      });
+      
+      const goals = players.map(p => playerGroups[p].goals);
+      const saves = players.map(p => playerGroups[p].saves);
+      const wide = players.map(p => playerGroups[p].wide);
+      const pipe = players.map(p => playerGroups[p].pipe);
+      
+      const ctx = document.getElementById('playerChart').getContext('2d');
+      
+      // Destroy existing chart if it exists
+      if (playerChart) {
+        playerChart.destroy();
+      }
+      
+      // Check dark mode for colors
+      const isDark = document.body.classList.contains('dark');
+      const textColor = isDark ? '#f3f4f6' : '#333';
+      const gridColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+      
+      playerChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: players,
+          datasets: [
+            {
+              label: 'Goals',
+              data: goals,
+              backgroundColor: isDark ? 'rgba(34, 197, 94, 0.8)' : 'rgba(0, 128, 0, 0.7)',
+              borderColor: isDark ? 'rgba(34, 197, 94, 1)' : 'rgba(0, 128, 0, 1)',
+              borderWidth: 1
+            },
+            {
+              label: 'Saves',
+              data: saves,
+              backgroundColor: isDark ? 'rgba(59, 130, 246, 0.8)' : 'rgba(0, 0, 255, 0.7)',
+              borderColor: isDark ? 'rgba(59, 130, 246, 1)' : 'rgba(0, 0, 255, 1)',
+              borderWidth: 1
+            },
+            {
+              label: 'Wide',
+              data: wide,
+              backgroundColor: isDark ? 'rgba(239, 68, 68, 0.8)' : 'rgba(255, 0, 0, 0.7)',
+              borderColor: isDark ? 'rgba(239, 68, 68, 1)' : 'rgba(255, 0, 0, 1)',
+              borderWidth: 1
+            },
+            {
+              label: 'Pipe',
+              data: pipe,
+              backgroundColor: isDark ? 'rgba(249, 115, 22, 0.8)' : 'rgba(255, 165, 0, 0.7)',
+              borderColor: isDark ? 'rgba(249, 115, 22, 1)' : 'rgba(255, 165, 0, 1)',
+              borderWidth: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                color: textColor
+              }
+            },
+            title: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                afterTitle: function(tooltipItems) {
+                  const playerIndex = tooltipItems[0].dataIndex;
+                  const playerNum = players[playerIndex];
+                  const total = playerGroups[playerNum].total;
+                  return `Total shots: ${total}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: {
+                display: true,
+                text: 'Player #',
+                color: textColor
+              },
+              ticks: {
+                color: textColor
+              },
+              grid: {
+                color: gridColor
+              }
+            },
+            y: {
+              beginAtZero: true,
+              title: {
+                display: true,
+                text: 'Shot Count',
+                color: textColor
+              },
+              ticks: {
+                color: textColor
+              },
+              grid: {
+                color: gridColor
+              }
+            }
+          }
+        }
+      });
+    }
+    
+    function updateTable(data) {
+      // Update the shot count display
+      document.getElementById('shotCount').textContent = `${data.length} shots found`;
+      
+      const tbody = document.getElementById('shotTableBody');
+      tbody.innerHTML = '';
+      
+      // Sort data by game, quarter, and time
+      const sortedData = [...data].sort((a, b) => {
+        if (a.game !== b.game) return a.game.localeCompare(b.game);
+        if (a.quarter !== b.quarter) return a.quarter - b.quarter;
+        // Try to parse time as numbers for comparison
+        const timeA = parseFloat(a.time) || 0;
+        const timeB = parseFloat(b.time) || 0;
+        return timeA - timeB;
+      });
+      
+      // Still populate the table even though it's hidden (for export)
+      sortedData.forEach(shot => {
+        const row = document.createElement('tr');
+        row.className = 'hover:bg-gray-50 transition-colors duration-150';
+        
+        // Determine outcome text and color
+        let outcomeText = shot.outcome;
+        let outcomeColor = '';
+        
+        switch(shot.outcome) {
+          case 'G': 
+            outcomeText = 'Goal'; 
+            outcomeColor = 'text-green-600';
+            break;
+          case 'S': 
+            outcomeText = 'Save'; 
+            outcomeColor = 'text-blue-600';
+            break;
+          case 'W': 
+            outcomeText = 'Wide'; 
+            outcomeColor = 'text-red-600';
+            break;
+          case 'P': 
+            outcomeText = 'Pipe'; 
+            outcomeColor = 'text-orange-600';
+            break;
+        }
+        
+        row.innerHTML = `
+          <td class="px-6 py-4 whitespace-nowrap">${shot.game || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-center">${shot.quarter || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-center">${shot.player || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-center">${shot.x || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-center">${shot.y || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap ${outcomeColor} font-medium">${outcomeText}</td>
+          <td class="px-6 py-4 whitespace-nowrap">${shot.hand_angle || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap">${shot.time || ''}</td>
+          <td class="px-6 py-4 whitespace-nowrap">${shot.situation || ''}</td>
+        `;
+        
+        tbody.appendChild(row);
+      });
+    }
+    
+    function exportFilteredData() {
+      const filteredData = getFilteredData();
+      
+      // Create CSV content
+      let csv = 'Game,Quarter,Team,Player,X,Y,Outcome,Hand/Angle,Time,Situation\n';
+      
+      filteredData.forEach(shot => {
+        // Wrap fields in quotes and escape existing quotes to handle commas in fields
+        const wrapField = (field) => {
+          const stringValue = field !== null && field !== undefined ? String(field) : '';
+          return `"${stringValue.replace(/"/g, '""')}"`;
+        };
+        
+        csv += `${wrapField(shot.game)},`;
+        csv += `${wrapField(shot.quarter)},`;
+        csv += `${wrapField(shot.team)},`;
+        csv += `${wrapField(shot.player)},`;
+        csv += `${wrapField(shot.x)},`;
+        csv += `${wrapField(shot.y)},`;
+        csv += `${wrapField(shot.outcome)},`;
+        csv += `${wrapField(shot.hand_angle)},`;
+        csv += `${wrapField(shot.time)},`;
+        csv += `${wrapField(shot.situation)}\n`;
+      });
+      
+      // Create blob and download
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'lacrosse_shot_data.csv');
+      link.style.display = 'none';
+      
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+</body>
+</html>
+ 
+ 
