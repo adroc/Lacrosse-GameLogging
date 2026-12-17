@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#4f46e5">
-  <title>Lacrosse Shot Analysis Dashboard</title>
+  <title>Lacrosse Analytics Dashboard</title>
   <link rel="icon" href="https://www.gstatic.com/images/branding/product/2x/apps_script_48dp.png">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js"></script>
@@ -115,6 +115,39 @@
       background-color: #4b5563;
     }
     
+    /* Possession section */
+    .poss-map {
+      height: 520px;
+      position: relative;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+    @media (max-width: 768px) { .poss-map { height: 420px; } }
+    @media (max-width: 640px) { .poss-map { height: 360px; } }
+    .poss-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(17, 24, 39, 0.92);
+      color: #f9fafb;
+      font-size: 12px;
+      line-height: 1.35;
+      padding: 6px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      z-index: 20;
+      display: none;
+    }
+    .poss-table th { cursor: pointer; user-select: none; }
+    .poss-table th[data-sort]:hover { text-decoration: underline; }
+    .poss-table td, .poss-table th { padding: 6px 10px; text-align: right; white-space: nowrap; }
+    .poss-table td:first-child, .poss-table th:first-child { text-align: left; }
+    .poss-table tfoot td { font-style: italic; }
+    .poss-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    .dark .poss-table tbody tr:nth-child(odd) { background-color: #273244; }
+    .poss-table tbody tr:nth-child(odd) { background-color: #f9fafb; }
+    .dark .text-gray-500 { color: #9ca3af; }
+
     .theme-toggle {
       cursor: pointer;
       padding: 8px;
@@ -131,7 +164,7 @@
     <!-- Header -->
     <header class="bg-indigo-600 shadow-lg">
       <div class="container mx-auto px-4 py-4 flex justify-between items-center">
-        <h1 class="text-white text-2xl font-bold">Lacrosse Shot Analytics</h1>
+        <h1 class="text-white text-2xl font-bold">Lacrosse Analytics</h1>
         <div class="flex items-center">
           <button id="themeToggle" class="theme-toggle p-2 rounded-full" aria-label="Toggle dark mode">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -146,7 +179,7 @@
     <main class="container mx-auto px-4 py-6">
       <!-- Filters Section -->
       <section class="mb-8 bg-white rounded-lg shadow-md p-6 transition-all duration-200">
-        <h2 class="text-xl font-semibold mb-4">Shot Filters</h2>
+        <h2 class="text-xl font-semibold mb-4">Filters</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
           <div>
             <label for="gameSelect" class="block text-sm font-medium text-gray-700 mb-1">Game</label>
@@ -284,6 +317,79 @@
         </div>
       </section>
  
+      <!-- Possession: ground balls, turnovers, caused turnovers, faceoffs -->
+      <section id="possessionSection" class="mb-8 bg-white rounded-lg shadow-md p-6 transition-all duration-200">
+        <div class="flex flex-wrap justify-between items-baseline gap-2 mb-1">
+          <h2 class="text-xl font-semibold">Possession</h2>
+          <span id="possessionScope" class="text-sm text-gray-500"></span>
+        </div>
+        <p class="text-sm text-gray-500 mb-4">Where the ball is won and lost: ground balls, turnovers, caused turnovers and faceoffs for both teams, seen from our side. Uses the Game, Quarter, Players and Situation filters above; the Team and Outcome filters only apply to shots.</p>
+
+        <div id="possessionCards" class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+          <!-- Filled by JavaScript -->
+        </div>
+
+        <div class="flex flex-wrap gap-4 items-end mb-3">
+          <div>
+            <label for="possTypeSelect" class="block text-sm font-medium text-gray-700 mb-1">Map</label>
+            <select id="possTypeSelect" class="rounded-md border border-gray-300 shadow-sm py-2 px-3">
+              <option value="all">All possession plays</option>
+              <option value="Ground Ball">Ground balls</option>
+              <option value="Turnover">Turnovers</option>
+              <option value="Caused Turnover">Caused turnovers</option>
+              <option value="Faceoff">Faceoffs</option>
+            </select>
+          </div>
+          <div>
+            <label for="possSideSelect" class="block text-sm font-medium text-gray-700 mb-1">Show</label>
+            <select id="possSideSelect" class="rounded-md border border-gray-300 shadow-sm py-2 px-3">
+              <option value="both">Won and lost</option>
+              <option value="won">Won by us only</option>
+              <option value="lost">Lost by us only</option>
+            </select>
+          </div>
+          <label class="inline-flex items-center mb-2">
+            <input type="checkbox" id="possShowDots" class="form-checkbox h-4 w-4 text-indigo-600" checked>
+            <span class="ml-2 text-sm">Events</span>
+          </label>
+          <label class="inline-flex items-center mb-2">
+            <input type="checkbox" id="possShowHeat" class="form-checkbox h-4 w-4 text-indigo-600" checked>
+            <span class="ml-2 text-sm">Heatmap</span>
+          </label>
+          <label class="inline-flex items-center mb-2">
+            <input type="checkbox" id="possShowZones" class="form-checkbox h-4 w-4 text-indigo-600">
+            <span class="ml-2 text-sm">Zone totals</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div class="lg:col-span-2">
+            <div class="poss-map" id="possessionMapContainer">
+              <div class="poss-tooltip" id="possTooltip"></div>
+            </div>
+            <p id="possessionMapNote" class="text-sm text-gray-500 mt-2"></p>
+          </div>
+          <div>
+            <h3 class="text-lg font-medium text-gray-700 mb-2">By zone</h3>
+            <p class="text-sm text-gray-500 mb-2">Net = won minus lost, for the plays on the map.</p>
+            <div class="overflow-x-auto">
+              <table class="poss-table min-w-full text-sm" id="possZoneTable"></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap justify-between items-baseline gap-2 mb-2">
+          <h3 class="text-lg font-medium text-gray-700">By player (our team)</h3>
+          <button id="exportPossession" class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md shadow-sm transition-colors duration-200">
+            Export Possession Data
+          </button>
+        </div>
+        <p class="text-sm text-gray-500 mb-2">+/- = ground balls + caused turnovers + faceoff wins &minus; turnovers &minus; faceoff losses. Click a column to sort.</p>
+        <div class="overflow-x-auto">
+          <table class="poss-table min-w-full text-sm" id="possPlayerTable"></table>
+        </div>
+      </section>
+
       <!-- Shot Data Table (Hidden but exportable) -->
       <section class="bg-white rounded-lg shadow-md p-6 transition-all duration-200">
         <div class="flex justify-between items-center mb-4">
@@ -359,6 +465,18 @@
       
       // Redraw shot map
       renderShotMap(getFilteredData());
+      renderPossessionMap();
+    });
+    
+    // Redraw the maps when the window size changes
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!eventData.length) return;
+        renderShotMap(getFilteredData());
+        renderPossessionMap();
+      }, 200);
     });
     
     // Connect to Google Apps Script and initialize
@@ -384,8 +502,10 @@
         .map(e => Object.assign({}, e, { outcome: e.result }));
       data = shotData;
       
-      // Populate filter dropdowns
-      populateFilters(data);
+      // Populate filter dropdowns from every event, so players with no shots
+      // (faceoff specialists, defenders) can be picked too
+      populateFilters(eventData);
+      setupPossessionControls();
       
       // Set up event listeners
       document.getElementById('applyFilters').addEventListener('click', updateDashboard);
@@ -602,6 +722,7 @@
         updateStats(statsData);
         updatePlayerChart(statsData);
         updateTable(filteredData);
+        updatePossession();
         
         // Hide loading spinner
         document.querySelector('.loading').style.display = 'none';
@@ -1226,8 +1347,660 @@
       link.click();
       document.body.removeChild(link);
     }
+    
+    // -----------------------------------------------------------------------
+    // Possession: ground balls, turnovers, caused turnovers, faceoffs
+    // -----------------------------------------------------------------------
+    
+    const POSSESSION_TYPES = ['Ground Ball', 'Turnover', 'Caused Turnover', 'Faceoff'];
+    const POSS_LABEL = {
+      'Ground Ball': 'Ground ball',
+      'Turnover': 'Turnover',
+      'Caused Turnover': 'Caused turnover',
+      'Faceoff': 'Faceoff'
+    };
+    // Marker shape for each event type, so the map doesn't rely on color alone.
+    const POSS_SHAPE = {
+      'Ground Ball': 'circle',
+      'Turnover': 'triangle',
+      'Caused Turnover': 'diamond',
+      'Faceoff': 'square'
+    };
+    const POSS_SHAPE_CHAR = { circle: '\u25CF', triangle: '\u25B2', diamond: '\u25C6', square: '\u25A0' };
+    
+    // Zones for the zone totals. x runs left (-) to right (+) as drawn on the
+    // map; y is distance out from the goal line (negative = behind the goal).
+    const POSS_ZONE_COLS = [
+      { name: 'Left', test: x => x < -5 },
+      { name: 'Center', test: x => x >= -5 && x <= 5 },
+      { name: 'Right', test: x => x > 5 }
+    ];
+    const POSS_ZONE_ROWS = [
+      { name: 'behind goal', test: y => y < 0 },
+      { name: 'inside 10', test: y => y >= 0 && y < 10 },
+      { name: 'outside 10', test: y => y >= 10 }
+    ];
+    
+    let possBounds = { xMin: -15, xMax: 15, yMin: 0, yMax: 20 };
+    let possPlays = [];   // possession events that pass the shared filters
+    let possDrawn = [];   // markers on the map, for hover: { px, py, play }
+    let possSort = { key: 'pm', dir: -1 };
+    
+    function possColors(isDark) {
+      // Diverging pair: blue = won by us, red = lost by us, gray midpoint.
+      return isDark
+        ? { won: [51, 140, 237], lost: [235, 98, 99], mid: [110, 110, 110],
+            surface: '#1f2937', field: '#111827', grid: 'rgba(255,255,255,0.08)',
+            line: '#6b7280', text: '#d1d5db' }
+        : { won: [37, 125, 224], lost: [236, 70, 71], mid: [160, 160, 160],
+            surface: '#ffffff', field: '#f6f8f7', grid: 'rgba(0,0,0,0.07)',
+            line: '#9ca3af', text: '#374151' };
+    }
+    const rgb = c => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+    
+    const hasLocation = e =>
+      typeof e.x === 'number' && typeof e.y === 'number' && isFinite(e.x) && isFinite(e.y);
+    
+    // Which side a play helped: 'won' (good for us), 'lost', or null.
+    // Team is whoever made the play, so an Opp turnover is a ball we won.
+    // Faceoff Result is from that player's side. Same rules as Code.gs.
+    function possessionSide(e) {
+      const opp = e.team === 'Opp';
+      switch (e.type) {
+        case 'Ground Ball':
+        case 'Caused Turnover':
+          return opp ? 'lost' : 'won';
+        case 'Turnover':
+          return opp ? 'won' : 'lost';
+        case 'Faceoff': {
+          const r = String(e.result).toUpperCase();
+          if (r !== 'W' && r !== 'L') return null;
+          return (r === 'W') !== opp ? 'won' : 'lost';
+        }
+      }
+      return null;
+    }
+    
+    function emptyPossCounts() {
+      return { gb: 0, ct: 0, to: 0, foW: 0, foL: 0 };
+    }
+    
+    function addPossCount(counts, e) {
+      switch (e.type) {
+        case 'Ground Ball': counts.gb++; break;
+        case 'Caused Turnover': counts.ct++; break;
+        case 'Turnover': counts.to++; break;
+        case 'Faceoff': {
+          const r = String(e.result).toUpperCase();
+          if (r === 'W') counts.foW++;
+          else if (r === 'L') counts.foL++;
+          break;
+        }
+      }
+    }
+    
+    const plusMinus = c => c.gb + c.ct + c.foW - c.to - c.foL;
+    const signed = n => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n);
+    const pctText = (won, total) => (total ? (won / total * 100).toFixed(1) + '%' : '\u2013');
+    
+    function selectedPlayerFilter() {
+      if (document.getElementById('allPlayersCheckbox').checked) return [];
+      return [...document.querySelectorAll('input[name="player"]:checked')].map(cb => cb.value);
+    }
+    
+    // Possession events that pass Game, Quarter, Situation and Players.
+    // Player numbers repeat across teams, so picking players shows only our
+    // team's plays by those players.
+    function getPossessionData() {
+      const gameFilter = document.getElementById('gameSelect').value;
+      const quarterFilter = document.getElementById('quarterSelect').value;
+      const situationFilter = document.getElementById('situationSelect').value;
+      const players = selectedPlayerFilter();
+      
+      return eventData.filter(e => {
+        if (!POSSESSION_TYPES.includes(e.type)) return false;
+        if (gameFilter && e.game !== gameFilter) return false;
+        if (quarterFilter && e.quarter != quarterFilter) return false;
+        if (situationFilter && e.situation !== situationFilter) return false;
+        if (players.length) {
+          if (e.team === 'Opp' || !players.includes(String(e.player))) return false;
+        }
+        return true;
+      });
+    }
+    
+    // Plays for the map and zone table, per the Map and Show controls.
+    // "All possession plays" leaves out caused turnovers: each one is logged
+    // next to the other team's turnover, so it would count the same ball twice.
+    function getPossessionMapPlays() {
+      const type = document.getElementById('possTypeSelect').value;
+      const side = document.getElementById('possSideSelect').value;
+      return possPlays
+        .filter(e => (type === 'all' ? e.type !== 'Caused Turnover' : e.type === type))
+        .map(e => ({ e, side: possessionSide(e) }))
+        .filter(p => p.side && (side === 'both' || p.side === side));
+    }
+    
+    // The map is sized to every located possession event in the data, so it
+    // doesn't jump around as filters change. At least the shot map's area.
+    function computePossBounds() {
+      let xAbs = 15, yMin = 0, yMax = 20;
+      eventData.forEach(e => {
+        if (!POSSESSION_TYPES.includes(e.type) || !hasLocation(e)) return;
+        xAbs = Math.max(xAbs, Math.ceil(Math.abs(e.x)));
+        yMin = Math.min(yMin, Math.floor(e.y));
+        yMax = Math.max(yMax, Math.ceil(e.y));
+      });
+      // One extra unit past the furthest play, so edge markers aren't cut off
+      if (xAbs > 15) xAbs++;
+      if (yMin < 0) yMin--;
+      if (yMax > 20) yMax++;
+      return { xMin: -xAbs, xMax: xAbs, yMin, yMax };
+    }
+    
+    function setupPossessionControls() {
+      possBounds = computePossBounds();
+      const redrawMap = () => {
+        renderPossessionMap();
+        renderZoneTable();
+      };
+      ['possTypeSelect', 'possSideSelect', 'possShowDots', 'possShowHeat', 'possShowZones']
+        .forEach(id => document.getElementById(id).addEventListener('change', redrawMap));
+      document.getElementById('exportPossession').addEventListener('click', exportPossessionData);
+      
+      document.getElementById('possPlayerTable').addEventListener('click', ev => {
+        const th = ev.target.closest('th[data-sort]');
+        if (!th) return;
+        const key = th.dataset.sort;
+        possSort = possSort.key === key
+          ? { key, dir: -possSort.dir }
+          : { key, dir: key === 'player' || key === 'to' ? 1 : -1 };
+        renderPossessionPlayerTable();
+      });
+    }
+    
+    function updatePossession() {
+      possPlays = getPossessionData();
+      const players = selectedPlayerFilter();
+      document.getElementById('possessionScope').textContent =
+        `${possPlays.length} play${possPlays.length === 1 ? '' : 's'}` + (players.length ? ' \u00B7 selected players, our team only' : '');
+      renderPossessionCards();
+      renderPossessionMap();
+      renderZoneTable();
+      renderPossessionPlayerTable();
+    }
+    
+    function renderPossessionCards() {
+      const us = emptyPossCounts();
+      const opp = emptyPossCounts();
+      possPlays.forEach(e => addPossCount(e.team === 'Opp' ? opp : us, e));
+      const playerView = selectedPlayerFilter().length > 0;
+      
+      // Faceoffs from our side: our wins plus any Opp faceoff losses.
+      const foW = us.foW + opp.foL;
+      const foL = us.foL + opp.foW;
+      const margin = (us.gb - opp.gb) + (opp.to - us.to) + (foW - foL);
+      const oppText = n => (playerView ? 'Selected players' : `Opponent ${n}`);
+      
+      const cards = [
+        { title: 'Ground Balls', value: us.gb, sub: oppText(opp.gb) },
+        { title: 'Caused Turnovers', value: us.ct, sub: oppText(opp.ct) },
+        { title: 'Turnovers', value: us.to, sub: oppText(opp.to) },
+        { title: 'Faceoffs', value: `${foW}\u2013${foL}`, sub: foW + foL ? `${pctText(foW, foW + foL)} won` : 'None logged' },
+        playerView
+          ? { title: 'Player +/-', value: signed(plusMinus(us)), sub: 'GB + CT + FO W \u2212 TO \u2212 FO L' }
+          : { title: 'Possession Margin', value: signed(margin), sub: 'GB, their TOs and FO wins, net' }
+      ];
+      
+      const container = document.getElementById('possessionCards');
+      container.innerHTML = '';
+      cards.forEach(card => {
+        const div = document.createElement('div');
+        div.className = 'stat-card bg-gray-50 rounded-lg border p-4';
+        const h = document.createElement('h3');
+        h.className = 'text-sm font-medium text-gray-700 mb-1';
+        h.textContent = card.title;
+        const v = document.createElement('p');
+        v.className = 'text-2xl font-bold';
+        v.textContent = card.value;
+        const s = document.createElement('p');
+        s.className = 'text-xs text-gray-500 mt-1';
+        s.textContent = card.sub;
+        div.append(h, v, s);
+        container.appendChild(div);
+      });
+    }
+    
+    function drawPossMarker(ctx, shape, x, y, r) {
+      ctx.beginPath();
+      switch (shape) {
+        case 'triangle':
+          ctx.moveTo(x, y - r * 1.15);
+          ctx.lineTo(x + r * 1.05, y + r * 0.75);
+          ctx.lineTo(x - r * 1.05, y + r * 0.75);
+          ctx.closePath();
+          break;
+        case 'diamond':
+          ctx.moveTo(x, y - r * 1.2);
+          ctx.lineTo(x + r * 1.2, y);
+          ctx.lineTo(x, y + r * 1.2);
+          ctx.lineTo(x - r * 1.2, y);
+          ctx.closePath();
+          break;
+        case 'square':
+          ctx.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+          break;
+        default:
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+      }
+    }
+    
+    function renderPossessionMap() {
+      const container = document.getElementById('possessionMapContainer');
+      const tooltip = document.getElementById('possTooltip');
+      if (!container) return;
+      tooltip.style.display = 'none';
+      
+      let canvas = container.querySelector('canvas');
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        container.insertBefore(canvas, tooltip);
+        canvas.addEventListener('mousemove', showPossTooltip);
+        canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+      }
+      
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      
+      const isDark = document.body.classList.contains('dark');
+      const c = possColors(isDark);
+      const b = possBounds;
+      const pad = { left: 34, right: 14, top: 14, bottom: 28 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+      const mapX = x => pad.left + (x - b.xMin) / (b.xMax - b.xMin) * plotW;
+      const mapY = y => pad.top + (b.yMax - y) / (b.yMax - b.yMin) * plotH;
+      
+      // Field
+      ctx.fillStyle = c.surface;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = c.field;
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+      
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = 1;
+      for (let x = Math.ceil(b.xMin / 5) * 5; x <= b.xMax; x += 5) {
+        ctx.beginPath(); ctx.moveTo(mapX(x), pad.top); ctx.lineTo(mapX(x), pad.top + plotH); ctx.stroke();
+      }
+      for (let y = Math.ceil(b.yMin / 5) * 5; y <= b.yMax; y += 5) {
+        ctx.beginPath(); ctx.moveTo(pad.left, mapY(y)); ctx.lineTo(pad.left + plotW, mapY(y)); ctx.stroke();
+      }
+      
+      // Goal line (y = 0) and the 10 line, as on the shot map
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 1.5;
+      [0, 10].forEach(y => {
+        if (y < b.yMin || y > b.yMax) return;
+        ctx.beginPath(); ctx.moveTo(pad.left, mapY(y)); ctx.lineTo(pad.left + plotW, mapY(y)); ctx.stroke();
+      });
+      
+      // Goal
+      ctx.fillStyle = c.text;
+      ctx.fillRect(mapX(-1), mapY(0) - 2, mapX(1) - mapX(-1), 4);
+      
+      // Axis labels
+      ctx.fillStyle = c.text;
+      ctx.font = '11px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let x = Math.ceil(b.xMin / 5) * 5; x <= b.xMax; x += 5) {
+        ctx.fillText(String(x), mapX(x), pad.top + plotH + 6);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let y = Math.ceil(b.yMin / 5) * 5; y <= b.yMax; y += 5) {
+        ctx.fillText(String(y), pad.left - 6, mapY(y));
+      }
+      
+      possDrawn = [];
+      const plays = getPossessionMapPlays();
+      const located = plays.filter(p => hasLocation(p.e));
+      
+      if (!eventData.some(e => POSSESSION_TYPES.includes(e.type))) {
+        ctx.fillStyle = c.text;
+        ctx.font = '14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('No ground balls, turnovers, caused turnovers or faceoffs logged yet.',
+          width / 2, height / 2 - 10);
+        ctx.fillText('Add them to the Events tab with an x and y to see them here.', width / 2, height / 2 + 12);
+      }
+      
+      // Heatmap: each play spreads a soft blob (Gaussian, 2 units wide).
+      // Color = share won vs lost at that spot (blue to gray to red);
+      // strength = how many plays happen there.
+      if (document.getElementById('possShowHeat').checked && located.length) {
+        const cell = 0.5;
+        const sigma = 2;
+        const nx = Math.round((b.xMax - b.xMin) / cell);
+        const ny = Math.round((b.yMax - b.yMin) / cell);
+        const won = new Float32Array(nx * ny);
+        const lost = new Float32Array(nx * ny);
+        const reach = Math.ceil(3 * sigma / cell);
+        located.forEach(p => {
+          const cx = (p.e.x - b.xMin) / cell;
+          const cy = (b.yMax - p.e.y) / cell;
+          const grid = p.side === 'won' ? won : lost;
+          const j0 = Math.max(0, Math.floor(cy - reach)), j1 = Math.min(ny, Math.ceil(cy + reach));
+          const i0 = Math.max(0, Math.floor(cx - reach)), i1 = Math.min(nx, Math.ceil(cx + reach));
+          for (let j = j0; j < j1; j++) {
+            for (let i = i0; i < i1; i++) {
+              const dx = (i + 0.5 - cx) * cell;
+              const dy = (j + 0.5 - cy) * cell;
+              grid[j * nx + i] += Math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma));
+            }
+          }
+        });
+        let maxT = 0;
+        for (let k = 0; k < won.length; k++) maxT = Math.max(maxT, won[k] + lost[k]);
+        
+        const off = document.createElement('canvas');
+        off.width = nx;
+        off.height = ny;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(nx, ny);
+        for (let k = 0; k < won.length; k++) {
+          const t = won[k] + lost[k];
+          if (t <= 0) continue;
+          const strength = Math.pow(t / maxT, 0.6);
+          if (strength < 0.06) continue;
+          const net = (won[k] - lost[k]) / t;
+          const pole = net >= 0 ? c.won : c.lost;
+          const f = Math.abs(net);
+          img.data[k * 4] = c.mid[0] + (pole[0] - c.mid[0]) * f;
+          img.data[k * 4 + 1] = c.mid[1] + (pole[1] - c.mid[1]) * f;
+          img.data[k * 4 + 2] = c.mid[2] + (pole[2] - c.mid[2]) * f;
+          img.data[k * 4 + 3] = Math.round(strength * 0.7 * 255);
+        }
+        octx.putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(off, pad.left, pad.top, plotW, plotH);
+      }
+      
+      // Event markers
+      if (document.getElementById('possShowDots').checked) {
+        located.forEach(p => {
+          const px = mapX(p.e.x);
+          const py = mapY(p.e.y);
+          drawPossMarker(ctx, POSS_SHAPE[p.e.type], px, py, 5.5);
+          ctx.fillStyle = rgb(p.side === 'won' ? c.won : c.lost);
+          ctx.fill();
+          ctx.strokeStyle = c.surface;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          possDrawn.push({ px, py, play: p });
+        });
+      } else {
+        located.forEach(p => possDrawn.push({ px: mapX(p.e.x), py: mapY(p.e.y), play: p }));
+      }
+      
+      // Zone lines and net totals (drawn last so they stay readable)
+      if (document.getElementById('possShowZones').checked) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = c.line;
+        ctx.lineWidth = 1;
+        [-5, 5].forEach(x => {
+          ctx.beginPath(); ctx.moveTo(mapX(x), pad.top); ctx.lineTo(mapX(x), pad.top + plotH); ctx.stroke();
+        });
+        ctx.restore();
+        
+        const zones = possZoneTotals(located);
+        const colEdges = [[b.xMin, -5], [-5, 5], [5, b.xMax]];
+        const rowEdges = [[b.yMin, 0], [0, 10], [10, b.yMax]];
+        ctx.font = 'bold 13px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        zones.forEach(z => {
+          if (!z.won && !z.lost) return;
+          const [x0, x1] = colEdges[z.col];
+          const [y0, y1] = rowEdges[z.row];
+          const px = mapX((x0 + x1) / 2);
+          const py = mapY(z.row === 2 ? Math.min(y1, y0 + 4) : (y0 + y1) / 2);
+          const label = `${signed(z.won - z.lost)}  (${z.won}\u2013${z.lost})`;
+          const w = ctx.measureText(label).width + 12;
+          ctx.fillStyle = isDark ? 'rgba(17,24,39,0.85)' : 'rgba(255,255,255,0.85)';
+          ctx.fillRect(px - w / 2, py - 10, w, 20);
+          ctx.fillStyle = c.text;
+          ctx.fillText(label, px, py);
+        });
+      }
+      
+      renderPossessionLegend(plays.length, plays.length - located.length, c);
+    }
+    
+    function renderPossessionLegend(total, noLocation, c) {
+      const note = document.getElementById('possessionMapNote');
+      note.innerHTML = '';
+      const type = document.getElementById('possTypeSelect').value;
+      const add = (swatchColor, text) => {
+        const span = document.createElement('span');
+        span.className = 'mr-4 inline-block';
+        if (swatchColor) {
+          const sw = document.createElement('span');
+          sw.className = 'poss-swatch';
+          sw.style.background = swatchColor;
+          span.appendChild(sw);
+        }
+        span.appendChild(document.createTextNode(text));
+        note.appendChild(span);
+      };
+      add(rgb(c.won), 'Won by us');
+      add(rgb(c.lost), 'Lost by us');
+      const types = type === 'all' ? ['Ground Ball', 'Turnover', 'Faceoff'] : [type];
+      add(null, types.map(t => `${POSS_SHAPE_CHAR[POSS_SHAPE[t]]} ${POSS_LABEL[t]}`).join('   '));
+      let count = `${total} play${total === 1 ? '' : 's'}`;
+      if (noLocation) count += `, ${noLocation} with no x/y (not on the map)`;
+      add(null, '\u00B7 ' + count);
+    }
+    
+    function showPossTooltip(ev) {
+      const tooltip = document.getElementById('possTooltip');
+      const rect = ev.target.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      let best = null;
+      let bestDist = 12 * 12;
+      possDrawn.forEach(d => {
+        const dist = (d.px - mx) ** 2 + (d.py - my) ** 2;
+        if (dist < bestDist) { best = d; bestDist = dist; }
+      });
+      if (!best) {
+        tooltip.style.display = 'none';
+        return;
+      }
+      // Everything near the pointer, so stacked plays are all listed
+      const near = possDrawn.filter(d => (d.px - best.px) ** 2 + (d.py - best.py) ** 2 < 16);
+      const lines = near.slice(0, 6).map(d => {
+        const e = d.play.e;
+        const who = (e.team === 'Opp' ? 'Opp' : 'Us') + (e.player !== '' && e.player !== null ? ` #${e.player}` : '');
+        const fo = e.type === 'Faceoff' ? ` ${String(e.result).toUpperCase()}` : '';
+        const when = `${e.game} Q${e.quarter}` + (e.time !== '' && e.time != null ? ` ${e.time}` : '');
+        const sit = e.situation ? ` \u00B7 ${e.situation}` : '';
+        return `${POSS_LABEL[e.type]}${fo} \u00B7 ${who} \u00B7 ${d.play.side === 'won' ? 'won' : 'lost'}\n  ${when}${sit}`;
+      });
+      if (near.length > 6) lines.push(`+ ${near.length - 6} more here`);
+      tooltip.textContent = lines.join('\n');
+      tooltip.style.whiteSpace = 'pre';
+      tooltip.style.display = 'block';
+      const container = document.getElementById('possessionMapContainer');
+      const tw = tooltip.offsetWidth;
+      const th = tooltip.offsetHeight;
+      let left = best.px + 12;
+      let top = best.py - th - 8;
+      if (left + tw > container.clientWidth) left = best.px - tw - 12;
+      if (top < 0) top = best.py + 12;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+    }
+    
+    function possZoneTotals(located) {
+      const zones = [];
+      POSS_ZONE_ROWS.forEach((row, r) => {
+        POSS_ZONE_COLS.forEach((col, ci) => {
+          zones.push({ row: r, col: ci, name: `${col.name}, ${row.name}`, won: 0, lost: 0 });
+        });
+      });
+      located.forEach(p => {
+        const r = POSS_ZONE_ROWS.findIndex(row => row.test(p.e.y));
+        const ci = POSS_ZONE_COLS.findIndex(col => col.test(p.e.x));
+        if (r < 0 || ci < 0) return;
+        zones[r * POSS_ZONE_COLS.length + ci][p.side]++;
+      });
+      return zones;
+    }
+    
+    function fillTable(table, headers, rows, footRows) {
+      table.innerHTML = '';
+      const thead = document.createElement('thead');
+      const htr = document.createElement('tr');
+      headers.forEach(h => {
+        const th = document.createElement('th');
+        th.className = 'text-xs font-medium text-gray-500 uppercase tracking-wider';
+        th.textContent = h.label + (h.sortKey && possSort.key === h.sortKey ? (possSort.dir > 0 ? ' \u25B2' : ' \u25BC') : '');
+        if (h.sortKey) th.dataset.sort = h.sortKey;
+        if (h.title) th.title = h.title;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
+      table.appendChild(thead);
+      const addRows = (parent, list) => list.forEach(cells => {
+        const tr = document.createElement('tr');
+        cells.forEach(v => {
+          const td = document.createElement('td');
+          td.textContent = v;
+          tr.appendChild(td);
+        });
+        parent.appendChild(tr);
+      });
+      const tbody = document.createElement('tbody');
+      addRows(tbody, rows);
+      table.appendChild(tbody);
+      if (footRows && footRows.length) {
+        const tfoot = document.createElement('tfoot');
+        tfoot.className = 'border-t border-gray-200';
+        addRows(tfoot, footRows);
+        table.appendChild(tfoot);
+      }
+    }
+    
+    function renderZoneTable() {
+      const plays = getPossessionMapPlays();
+      const located = plays.filter(p => hasLocation(p.e));
+      const zones = possZoneTotals(located)
+        .filter(z => z.won || z.lost)
+        .sort((a, b) => (b.won - b.lost) - (a.won - a.lost) || (b.won + b.lost) - (a.won + a.lost));
+      const table = document.getElementById('possZoneTable');
+      if (!zones.length) {
+        table.innerHTML = '<tbody><tr><td class="text-gray-500">No plays with a location for these filters.</td></tr></tbody>';
+        return;
+      }
+      const rows = zones.map(z => [z.name, z.won, z.lost, signed(z.won - z.lost)]);
+      const unplaced = plays.length - located.length;
+      fillTable(table,
+        [{ label: 'Zone' }, { label: 'Won' }, { label: 'Lost' }, { label: 'Net' }],
+        rows,
+        unplaced ? [['No x/y', '', '', `${unplaced} play${unplaced === 1 ? '' : 's'}`]] : []);
+    }
+    
+    function renderPossessionPlayerTable() {
+      const players = {};
+      const team = emptyPossCounts();
+      const opp = emptyPossCounts();
+      possPlays.forEach(e => {
+        if (e.team === 'Opp') {
+          addPossCount(opp, e);
+          return;
+        }
+        const key = String(e.player);
+        if (!players[key]) players[key] = { player: key, counts: emptyPossCounts(), games: new Set() };
+        addPossCount(players[key].counts, e);
+        players[key].games.add(e.game);
+        addPossCount(team, e);
+      });
+      
+      const value = (p, key) => {
+        const c = p.counts;
+        switch (key) {
+          case 'player': return p.player;
+          case 'games': return p.games.size;
+          case 'foW': return c.foW;
+          case 'foPct': return c.foW + c.foL ? c.foW / (c.foW + c.foL) : -1;
+          case 'pm': return plusMinus(c);
+          default: return c[key];
+        }
+      };
+      const list = Object.values(players).sort((a, b) => {
+        const va = value(a, possSort.key);
+        const vb = value(b, possSort.key);
+        const cmp = possSort.key === 'player'
+          ? String(va).localeCompare(String(vb), undefined, { numeric: true })
+          : va - vb;
+        return cmp * possSort.dir || String(a.player).localeCompare(String(b.player), undefined, { numeric: true });
+      });
+      
+      const row = (label, games, c) => [label, games, c.gb, c.ct, c.to,
+        `${c.foW}\u2013${c.foL}`, pctText(c.foW, c.foW + c.foL), signed(plusMinus(c))];
+      const rows = list.map(p => row('#' + p.player, p.games.size, p.counts));
+      const allGames = new Set(possPlays.map(e => e.game)).size;
+      const foot = [];
+      if (list.length) foot.push(row('Team', allGames, team));
+      if (!selectedPlayerFilter().length && possPlays.some(e => e.team === 'Opp')) {
+        foot.push(row('Opponents', allGames, opp));
+      }
+      
+      const table = document.getElementById('possPlayerTable');
+      if (!rows.length && !foot.length) {
+        table.innerHTML = '<tbody><tr><td class="text-gray-500">No possession plays for these filters.</td></tr></tbody>';
+        return;
+      }
+      fillTable(table, [
+        { label: 'Player', sortKey: 'player' },
+        { label: 'Games', sortKey: 'games' },
+        { label: 'GB', sortKey: 'gb', title: 'Ground balls' },
+        { label: 'CT', sortKey: 'ct', title: 'Caused turnovers (forced takeaways)' },
+        { label: 'TO', sortKey: 'to', title: 'Turnovers' },
+        { label: 'FO W\u2013L', sortKey: 'foW', title: 'Faceoffs won and lost' },
+        { label: 'FO %', sortKey: 'foPct', title: 'Faceoff win percentage' },
+        { label: '+/-', sortKey: 'pm', title: 'GB + CT + FO W \u2212 TO \u2212 FO L' }
+      ], rows, foot);
+    }
+    
+    function exportPossessionData() {
+      const wrap = v => `"${(v !== null && v !== undefined ? String(v) : '').replace(/"/g, '""')}"`;
+      let csv = 'Game,Quarter,Time,Team,Player,Event,Result,X,Y,Situation,For us\n';
+      possPlays.forEach(e => {
+        const side = possessionSide(e);
+        csv += [e.game, e.quarter, e.time, e.team, e.player, e.type, e.result, e.x, e.y,
+          e.situation, side === 'won' ? 'Won' : side === 'lost' ? 'Lost' : '']
+          .map(wrap).join(',') + '\n';
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.setAttribute('download', 'lacrosse_possession_data.csv');
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
   </script>
 </body>
 </html>
- 
  
