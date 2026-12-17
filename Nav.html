@@ -1,0 +1,61 @@
+<!-- Navigation bar, added to the bottom of every page by buildPage() in
+     Code.gs, which also sets window.LAX_NAV first. On the web app the links
+     open the other pages; inside the spreadsheet they open the page as a
+     dialog (or the entry panel as a sidebar). -->
+<style>
+  .lax-nav {
+    display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; background: #1e1b4b;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .lax-nav::-webkit-scrollbar { display: none; }
+  .lax-nav a {
+    color: #c7d2fe; text-decoration: none; padding: 6px 10px; border-radius: 6px; white-space: nowrap;
+    cursor: pointer;
+  }
+  .lax-nav a:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .lax-nav a.lax-on { background: #4f46e5; color: #fff; }
+  .lax-nav a.lax-busy { opacity: .5; }
+</style>
+<script>
+  (function () {
+    const nav = window.LAX_NAV;
+    if (!nav) return;
+
+    function build() {
+      const bar = document.createElement('nav');
+      bar.className = 'lax-nav';
+      nav.pages.forEach(function (p) {
+        const a = document.createElement('a');
+        a.textContent = p.label;
+        if (p.name === nav.page) a.className = 'lax-on';
+        if (nav.mode === 'web' && nav.url) {
+          a.href = nav.url + '?page=' + encodeURIComponent(p.name);
+          a.target = '_top';
+        } else {
+          a.onclick = function () {
+            if (p.name === nav.page) return;
+            a.classList.add('lax-busy');
+            google.script.run
+              .withSuccessHandler(function () {
+                a.classList.remove('lax-busy');
+                // The dashboard dialog would cover the sidebar, so close it.
+                if (p.name === 'entry' && nav.page !== 'entry') google.script.host.close();
+              })
+              .withFailureHandler(function (err) {
+                a.classList.remove('lax-busy');
+                a.title = 'Could not open: ' + (err && err.message ? err.message : err);
+                a.textContent = p.label + ' (failed, tap to retry)';
+              })
+              .openPage(p.name);
+          };
+        }
+        bar.appendChild(a);
+      });
+      document.body.insertBefore(bar, document.body.firstChild);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
+    else build();
+  })();
+</script>

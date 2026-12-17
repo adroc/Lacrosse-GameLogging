@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Rosters and schedule</title>
+  <style>
+    :root {
+      --bg: #f9fafb; --card: #ffffff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
+      --btn: #f3f4f6; --btn-text: #111827; --accent: #2563eb; --good: #16a34a; --bad: #dc2626; --warn: #d97706;
+    }
+    body.dark {
+      --bg: #111827; --card: #1f2937; --text: #f3f4f6; --muted: #9ca3af; --line: #374151;
+      --btn: #374151; --btn-text: #f3f4f6; --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); font-size: 14px; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 10px 10px 90px; }
+    h1 { font-size: 18px; margin: 4px 0 2px; }
+    .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    button { font: inherit; border: 1px solid var(--line); background: var(--btn); color: var(--btn-text);
+      border-radius: 8px; padding: 7px 10px; min-height: 36px; cursor: pointer; }
+    button.primary { background: var(--good); border-color: var(--good); color: #fff; font-weight: 600; }
+    button:disabled { opacity: .5; cursor: default; }
+    button.x { min-height: 32px; padding: 4px 9px; color: var(--muted); }
+    input, select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+      border-radius: 7px; padding: 6px 7px; min-height: 34px; width: 100%; min-width: 0; }
+    input[readonly] { color: var(--muted); background: var(--bg); }
+    textarea { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+      border-radius: 7px; padding: 6px; width: 100%; min-height: 60px; }
+    .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; }
+    .players .head, .players .p { display: grid; grid-template-columns: 58px 1fr 80px 64px 36px; gap: 5px; align-items: center; }
+    .players .head { font-size: 11px; color: var(--muted); padding: 0 0 4px; }
+    .players .p { margin-bottom: 5px; }
+    .games .g { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
+    .games .g.past { opacity: .8; }
+    .games .grid { display: grid; grid-template-columns: 140px 1fr 80px 90px; gap: 5px; }
+    .games .grid2 { display: grid; grid-template-columns: 1fr 100px 1fr 36px; gap: 5px; margin-top: 5px; }
+    .games .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    @media (max-width: 520px) {
+      .games .grid { grid-template-columns: 1fr 1fr; }
+      .games .grid2 { grid-template-columns: 1fr 1fr; }
+      .players .head, .players .p { grid-template-columns: 50px 1fr 64px 34px; }
+      .players .grad { display: none; }
+    }
+    .savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 8px; }
+    .savebar .inner { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: center; }
+    .msg { flex: 1; font-size: 13px; color: var(--muted); }
+    .msg.err { color: var(--bad); }
+    .msg.ok { color: var(--good); }
+    .hidden { display: none !important; }
+    .small { font-size: 12px; color: var(--muted); }
+    details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Loading…</h1>
+  <div class="sub" id="subtitle"></div>
+
+  <!-- Rosters (ours, or one opponent's) -->
+  <div id="rosterView" class="hidden">
+    <div class="card hidden" id="oppPicker">
+      <div class="label">Opponent</div>
+      <div class="row">
+        <select id="oppSelect" style="flex:1"></select>
+      </div>
+      <div class="row hidden" id="newOppRow" style="margin-top:6px">
+        <input id="newOppCode" placeholder="Code, like TC" maxlength="8" style="width:120px;text-transform:uppercase">
+        <button id="newOppOk">Add</button>
+      </div>
+      <div class="small" id="oppGames" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <div class="players" id="players"></div>
+      <div class="row" style="margin-top:6px">
+        <button id="addPlayer">+ Add player</button>
+      </div>
+      <details style="margin-top:10px">
+        <summary>Paste a list</summary>
+        <div class="small" style="margin:6px 0">One player per line or separated by commas: number, then name, like <code>4 Sam Lee</code>. Numbers already on the list get the new name.</div>
+        <textarea id="bulk" placeholder="2 Alex Kim&#10;4 Sam Lee&#10;7"></textarea>
+        <button id="bulkAdd" style="margin-top:6px">Add to list</button>
+      </details>
+    </div>
+  </div>
+
+  <!-- Schedule -->
+  <div id="scheduleView" class="hidden">
+    <div class="card">
+      <div class="games" id="games"></div>
+      <button id="addGame">+ Add game</button>
+    </div>
+  </div>
+</div>
+
+<div class="savebar">
+  <div class="inner">
+    <span class="msg" id="msg"></span>
+    <button class="primary" id="saveBtn" disabled>Save</button>
+  </div>
+</div>
+
+<script>
+  // Which page this is comes from the nav bar settings (Code.gs buildPage):
+  // roster, opponents or schedule.
+  // (window.LAX_NAV is added after this script, so it's read in init.)
+  let NAV = {};
+  const POSITIONS = ['', 'A', 'M', 'D', 'LSM', 'FO', 'G', 'SSDM'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const state = { data: null, page: 'roster', team: 'Us', players: [], games: [], dirty: false, saving: false };
+  const $ = id => document.getElementById(id);
+  function el(tag, attrs, text) {
+    const n = document.createElement(tag);
+    Object.assign(n, attrs || {});
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function server(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve)
+        .withFailureHandler(err => reject(err && err.message ? err : new Error(String(err))))[fn](...args);
+    });
+  }
+  function say(text, kind) {
+    const m = $('msg');
+    m.textContent = text || '';
+    m.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+  function setDirty(d) {
+    state.dirty = d;
+    $('saveBtn').disabled = !d || state.saving;
+    if (d) say('Unsaved changes');
+  }
+  function niceDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}` : iso;
+  }
+  function today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  // A short code from a school name: initials, or the first 3 letters.
+  function suggestCode(name) {
+    const words = String(name).replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean)
+      .filter(w => !/^(high|school|hs|the|of|academy)$/i.test(w));
+    if (!words.length) return '';
+    const code = words.length > 1 ? words.map(w => w[0]).join('') : words[0].slice(0, 3);
+    return code.toUpperCase().slice(0, 6);
+  }
+
+  // -------------------------------------------------------------------------
+  // Rosters
+  // -------------------------------------------------------------------------
+
+  function opponentList() {
+    const map = {};
+    state.data.schedule.forEach(g => { if (g.code) map[g.code] = map[g.code] || g.opponent || ''; });
+    state.data.roster.forEach(p => { if (p.team !== 'Us' && !(p.team in map)) map[p.team] = ''; });
+    Object.keys(state.data.logged).forEach(id => {
+      const code = id.includes('-') ? id.slice(id.indexOf('-') + 1).toUpperCase() : '';
+      if (code && !(code in map)) map[code] = '';
+    });
+    if (state.team !== 'Us' && state.team && !(state.team in map)) map[state.team] = '';
+    return Object.keys(map).sort().map(code => ({ code, name: map[code] }));
+  }
+
+  function loadTeam(team) {
+    state.team = team;
+    state.players = state.data.roster.filter(p => p.team === team).map(p => Object.assign({}, p));
+    if (!state.players.length) state.players.push({ number: '', name: '', position: '', grad: '', notes: '' });
+    setDirty(false);
+    say('');
+    renderRoster();
+  }
+
+  function renderRoster() {
+    const opp = state.page === 'opponents';
+    $('oppPicker').classList.toggle('hidden', !opp);
+    if (opp) {
+      const sel = $('oppSelect');
+      sel.innerHTML = '';
+      const list = opponentList();
+      sel.appendChild(el('option', { value: '' }, list.length ? 'Pick an opponent…' : 'No opponents yet'));
+      list.forEach(o => {
+        const count = state.data.roster.filter(p => p.team === o.code).length;
+        sel.appendChild(el('option', { value: o.code },
+          `${o.name ? o.name + ' (' + o.code + ')' : o.code}${count ? ' · ' + count + ' players' : ''}`));
+      });
+      sel.appendChild(el('option', { value: '__new' }, '+ New opponent…'));
+      sel.value = state.team === 'Us' ? '' : state.team;
+      const games = state.data.schedule.filter(g => g.code === state.team);
+      $('oppGames').textContent = games.length
+        ? 'Games: ' + games.map(g => `${niceDate(g.date)}${g.homeAway ? ' (' + g.homeAway + ')' : ''}`).join(', ')
+        : (state.team && state.team !== 'Us' ? 'Not on the schedule yet.' : '');
+    }
+    const box = $('players');
+    box.innerHTML = '';
+    const showList = !opp || (state.team && state.team !== 'Us');
+    box.parentElement.classList.toggle('hidden', !showList);
+    if (!showList) return;
+    const head = el('div', { className: 'head' });
+    ['#', 'Name', 'Pos', 'Grad', ''].forEach((h, i) => head.appendChild(el('span', { className: i === 3 ? 'grad' : '' }, h)));
+    box.appendChild(head);
+    state.players.forEach((p, i) => {
+      const row = el('div', { className: 'p' });
+      const num = el('input', { value: p.number, inputMode: 'numeric', maxLength: 3, placeholder: '#' });
+      num.oninput = () => { p.number = num.value.replace(/[^0-9A-Za-z]/g, ''); num.value = p.number; setDirty(true); };
+      const name = el('input', { value: p.name, placeholder: 'Name' });
+      name.oninput = () => { p.name = name.value; setDirty(true); };
+      const pos = el('select');
+      const opts = POSITIONS.includes(p.position) ? POSITIONS : POSITIONS.concat(p.position);
+      opts.forEach(v => pos.appendChild(el('option', { value: v, selected: v === p.position }, v || '–')));
+      pos.onchange = () => { p.position = pos.value; setDirty(true); };
+      const grad = el('input', { value: p.grad, inputMode: 'numeric', maxLength: 4, placeholder: 'Year', className: 'grad' });
+      grad.oninput = () => { p.grad = grad.value; setDirty(true); };
+      const del = el('button', { className: 'x', title: 'Remove' }, '×');
+      del.onclick = () => { state.players.splice(i, 1); setDirty(true); renderRoster(); };
+      [num, name, pos, grad, del].forEach(n => row.appendChild(n));
+      box.appendChild(row);
+    });
+  }
+
+  function addPlayers(text) {
+    let added = 0;
+    text.split(/[\n,;]+/).map(t => t.trim()).filter(Boolean).forEach(t => {
+      const m = /^#?\s*([0-9A-Za-z]{1,3})\b\s*(.*)$/.exec(t);
+      if (!m) return;
+      const number = m[1];
+      const name = m[2].replace(/^[-–:.]\s*/, '').trim();
+      const hit = state.players.find(p => p.number === number);
+      if (hit) { if (name) hit.name = name; }
+      else { state.players.push({ number, name, position: '', grad: '', notes: '' }); added++; }
+    });
+    state.players = state.players.filter(p => p.number || p.name);
+    state.players.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    setDirty(true);
+    renderRoster();
+    say(`Added ${added} player${added === 1 ? '' : 's'}. Press Save to keep them.`);
+  }
+
+  // -------------------------------------------------------------------------
+  // Schedule
+  // -------------------------------------------------------------------------
+
+  function gameId(g) {
+    return g.date && g.code ? g.date.replace(/-/g, '') + '-' + g.code : '';
+  }
+
+  function renderSchedule() {
+    const box = $('games');
+    box.innerHTML = '';
+    if (!state.games.length) box.appendChild(el('div', { className: 'small', style: 'margin-bottom:8px' }, 'No games yet.'));
+    const t = today();
+    state.games.forEach((g, i) => {
+      const card = el('div', { className: 'g' + (g.date && g.date < t ? ' past' : '') });
+      const locked = !!(g.original && state.data.logged[g.original]);
+      const grid = el('div', { className: 'grid' });
+      const date = el('input', { type: 'date', value: g.date, readOnly: locked });
+      date.onchange = () => { g.date = date.value; setDirty(true); meta(); };
+      const opp = el('input', { value: g.opponent, placeholder: 'Opponent' });
+      const code = el('input', { value: g.code, placeholder: 'Code', maxLength: 8, readOnly: locked, style: 'text-transform:uppercase' });
+      opp.oninput = () => {
+        g.opponent = opp.value;
+        if (!locked && (!g.code || g.autoCode)) { g.code = suggestCode(opp.value); g.autoCode = true; code.value = g.code; meta(); }
+        setDirty(true);
+      };
+      code.oninput = () => { g.code = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); code.value = g.code; g.autoCode = false; setDirty(true); meta(); };
+      const ha = el('select');
+      [['', 'H / A'], ['Home', 'Home'], ['Away', 'Away'], ['Neutral', 'Neutral']]
+        .forEach(([v, l]) => ha.appendChild(el('option', { value: v, selected: v === g.homeAway }, l)));
+      ha.onchange = () => { g.homeAway = ha.value; setDirty(true); };
+      [date, opp, code, ha].forEach(n => grid.appendChild(n));
+
+      const grid2 = el('div', { className: 'grid2' });
+      const loc = el('input', { value: g.location, placeholder: 'Location' });
+      loc.oninput = () => { g.location = loc.value; setDirty(true); };
+      const start = el('input', { value: g.start, placeholder: 'Start (7:00 PM)' });
+      start.oninput = () => { g.start = start.value; setDirty(true); };
+      const notes = el('input', { value: g.notes, placeholder: 'Notes' });
+      notes.oninput = () => { g.notes = notes.value; setDirty(true); };
+      const del = el('button', { className: 'x', title: 'Remove game' }, '×');
+      del.disabled = locked;
+      del.onclick = () => { state.games.splice(i, 1); setDirty(true); renderSchedule(); };
+      [loc, start, notes, del].forEach(n => grid2.appendChild(n));
+
+      const m = el('div', { className: 'meta' });
+      function meta() {
+        const id = gameId(g);
+        const n = g.original ? state.data.logged[g.original] : 0;
+        m.textContent = (id ? 'Game ID ' + id : 'Needs a date and a code') +
+          (n ? ` · ${n} events logged, so the date and code are locked` : '');
+      }
+      meta();
+      card.appendChild(grid); card.appendChild(grid2); card.appendChild(m);
+      box.appendChild(card);
+    });
+  }
+
+  function loadSchedule() {
+    state.games = state.data.schedule.map(g => Object.assign({ original: g.game }, g));
+    // Games logged on the Events tab but missing from the schedule are
+    // offered too, so the schedule can be filled in from them.
+    Object.keys(state.data.logged).forEach(id => {
+      if (state.games.some(g => g.original === id)) return;
+      const m = /^(\d{4})(\d{2})(\d{2})-(.+)$/.exec(id);
+      if (!m) return;
+      state.games.push({ original: id, date: `${m[1]}-${m[2]}-${m[3]}`, code: m[4].toUpperCase(),
+        opponent: '', homeAway: '', location: '', start: '', notes: '', fromEvents: true });
+    });
+    state.games.sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+    const extra = state.games.filter(g => g.fromEvents).length;
+    setDirty(extra > 0);
+    if (extra) say(`${extra} game${extra === 1 ? '' : 's'} from the Events tab added. Press Save to keep them.`);
+    renderSchedule();
+  }
+
+  // -------------------------------------------------------------------------
+  // Saving and start-up
+  // -------------------------------------------------------------------------
+
+  function save() {
+    if (state.saving) return;
+    state.saving = true;
+    $('saveBtn').disabled = true;
+    say('Saving…');
+    let call;
+    if (state.page === 'schedule') {
+      const bad = state.games.find(g => !gameId(g));
+      if (bad) { state.saving = false; setDirty(true); say('Every game needs a date and an opponent code.', 'err'); return; }
+      call = server('saveSchedule', state.games.map(g => ({ date: g.date, opponent: g.opponent, code: g.code,
+        homeAway: g.homeAway, location: g.location, start: g.start, notes: g.notes })));
+    } else {
+      call = server('saveRoster', state.team, state.players.filter(p => p.number));
+    }
+    call.then(data => {
+      state.data = data;
+      state.saving = false;
+      if (state.page === 'schedule') loadSchedule(); else loadTeam(state.team);
+      setDirty(false);
+      say('Saved', 'ok');
+    }).catch(err => {
+      state.saving = false;
+      setDirty(true);
+      say('Not saved: ' + (err.message || err), 'err');
+    });
+  }
+
+  function init() {
+    NAV = window.LAX_NAV || { page: new URLSearchParams(location.search).get('page') || 'roster' };
+    try {
+      const saved = JSON.parse(localStorage.getItem('laxEntry.v1') || '{}');
+      const dark = saved.dark !== undefined ? saved.dark
+        : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.body.classList.toggle('dark', dark);
+    } catch (e) { /* ignore */ }
+
+    state.page = ['roster', 'opponents', 'schedule'].includes(NAV.page) ? NAV.page : 'roster';
+    const titles = {
+      roster: ['Our roster', 'Jersey numbers and names for your team. The entry panel shows these first.'],
+      opponents: ['Opponent rosters', 'One roster per opponent code (the part of the game ID after the dash). The entry panel shows them for that opponent\'s games.'],
+      schedule: ['Schedule', 'Each game gets its ID from the date and opponent code, like 20260305-TC. The entry panel lists these games and picks today\'s.']
+    };
+    $('title').textContent = titles[state.page][0];
+    $('subtitle').textContent = titles[state.page][1];
+    $('rosterView').classList.toggle('hidden', state.page === 'schedule');
+    $('scheduleView').classList.toggle('hidden', state.page !== 'schedule');
+
+    $('saveBtn').onclick = save;
+    $('addPlayer').onclick = () => {
+      state.players.push({ number: '', name: '', position: '', grad: '', notes: '' });
+      renderRoster();
+      const inputs = $('players').querySelectorAll('.p input');
+      if (inputs.length) inputs[inputs.length - 3].focus();
+    };
+    $('bulkAdd').onclick = () => { addPlayers($('bulk').value); $('bulk').value = ''; };
+    $('oppSelect').onchange = e => {
+      if (e.target.value === '__new') {
+        $('newOppRow').classList.remove('hidden');
+        $('newOppCode').focus();
+        e.target.value = state.team === 'Us' ? '' : state.team;
+        return;
+      }
+      if (state.dirty && !confirmLeave()) { e.target.value = state.team; return; }
+      loadTeam(e.target.value || 'Us');
+      if (!e.target.value) { state.team = ''; renderRoster(); }
+    };
+    $('newOppOk').onclick = () => {
+      const code = $('newOppCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!code) return;
+      $('newOppRow').classList.add('hidden');
+      $('newOppCode').value = '';
+      loadTeam(code);
+    };
+    $('addGame').onclick = () => {
+      state.games.push({ date: '', opponent: '', code: '', homeAway: '', location: '', start: '', notes: '' });
+      setDirty(true);
+      renderSchedule();
+      const cards = $('games').querySelectorAll('.g');
+      cards[cards.length - 1].querySelector('input').focus();
+    };
+    window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+    server('getSetupData').then(data => {
+      state.data = data;
+      if (state.page === 'schedule') loadSchedule();
+      else if (state.page === 'roster') loadTeam('Us');
+      else { state.team = ''; state.players = []; renderRoster(); }
+    }).catch(err => say('Could not load: ' + (err.message || err), 'err'));
+  }
+
+  // Switching opponents with unsaved edits: keep them unless the user
+  // presses again (no pop-up dialogs, which some browsers block here).
+  function confirmLeave() {
+    if (confirmLeave.armed) { confirmLeave.armed = false; return true; }
+    confirmLeave.armed = true;
+    say('Unsaved changes. Save first, or pick again to drop them.', 'err');
+    setTimeout(() => { confirmLeave.armed = false; }, 5000);
+    return false;
+  }
+
+  // Runs once the whole page, including the nav settings, has loaded.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+</script>
+</body>
+</html>
